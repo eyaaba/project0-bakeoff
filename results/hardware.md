@@ -12,9 +12,10 @@
 
 ## Hardware
 
-- GPU: NVIDIA GeForce RTX 3060 12 GB
-- RAM: 16 GB DDR4
-- CPU: Intel Core i3-12100F
+- CPU: 11th Gen Intel Core i7
+- Inference device: CPU only
+- Dedicated GPU used for inference: None
+- Approximate computer cost: 1000 TND
 - Operating system: Windows
 - Python: 3.12.1
 - Ollama CLI: 0.4.0
@@ -32,7 +33,6 @@
 - Prompt: identical across models
 - Output format: VALUE|UNIT
 - Parser: identical across models
-- Scoring: automatic
 - Numeric tolerance: 0.01
 - Unit matching: exact
 
