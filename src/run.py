@@ -14,65 +14,88 @@ from prompt import SYSTEM_PROMPT, build_prompt
 from score import parse_answer, score_answer
 
 
+# ==================================================
+# CONFIGURATION
+# ==================================================
+
 DATA_FILE = Path("data/items.jsonl")
 RESULTS_FILE = Path("results/per_item.csv")
-
-# --------------------------------------------------
-# MODEL CONFIGURATION
-# --------------------------------------------------
+GEMINI_CHECKPOINT = Path(
+    "results/gemini_checkpoint.csv"
+)
 
 OLLAMA_MODEL = "llama3:latest"
 GEMINI_MODEL = "gemini-3.6-flash"
 GROQ_MODEL = "openai/gpt-oss-120b"
 
 TEMPERATURE = 0
-
-# Visible answer limit used by the benchmark.
 MAX_OUTPUT_TOKENS = 32
 
-# GPT-OSS uses reasoning tokens inside its completion budget.
-# We therefore give it a larger internal completion budget,
-# while still requiring the same short VALUE|UNIT output.
+# GPT-OSS reasoning uses completion tokens.
 GROQ_INTERNAL_MAX_TOKENS = 256
 
-# User's Gemini free-tier quota showed 5 requests/minute.
-# 13 seconds/request stays below that limit.
-GEMINI_REQUEST_DELAY = 13
-
-# Retry transient API errors.
-MAX_RETRIES = 5
+# Keep Gemini below the observed RPM limit.
+GEMINI_DELAY_SECONDS = 13
 
 DEV_MAX_ID = 10
 
 
-# --------------------------------------------------
-# DATA
-# --------------------------------------------------
+FIELDNAMES = [
+    "item_id",
+    "split",
+    "provider",
+    "model",
+    "question",
+    "expected_value",
+    "expected_unit",
+    "raw_output",
+    "correct",
+    "parse_error",
+    "timeout",
+    "refusal",
+    "latency_ms",
+    "input_tokens",
+    "output_tokens",
+    "tokens_per_second",
+]
 
-def load_items(split="test"):
+
+# ==================================================
+# DATA
+# ==================================================
+
+def load_items(split):
     items = []
 
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
+    with open(
+        DATA_FILE,
+        "r",
+        encoding="utf-8"
+    ) as file:
         for line in file:
             if not line.strip():
                 continue
 
             item = json.loads(line)
 
-            if split == "dev":
-                if item["id"] <= DEV_MAX_ID:
-                    items.append(item)
+            if (
+                split == "dev"
+                and item["id"] <= DEV_MAX_ID
+            ):
+                items.append(item)
 
-            elif split == "test":
-                if item["id"] > DEV_MAX_ID:
-                    items.append(item)
+            elif (
+                split == "test"
+                and item["id"] > DEV_MAX_ID
+            ):
+                items.append(item)
 
     return items
 
 
-# --------------------------------------------------
-# OLLAMA
-# --------------------------------------------------
+# ==================================================
+# MODEL CALLS
+# ==================================================
 
 def call_ollama(question):
     response = ollama.chat(
@@ -94,7 +117,10 @@ def call_ollama(question):
         keep_alive="10m",
     )
 
-    output = response["message"]["content"] or ""
+    output = (
+        response["message"]["content"]
+        or ""
+    )
 
     input_tokens = response.get(
         "prompt_eval_count",
@@ -111,31 +137,31 @@ def call_ollama(question):
         0
     )
 
+    tokens_per_second = 0
+
     if eval_duration > 0:
-        eval_seconds = (
-            eval_duration / 1_000_000_000
+        seconds = (
+            eval_duration
+            / 1_000_000_000
         )
 
         tokens_per_second = (
-            output_tokens / eval_seconds
+            output_tokens / seconds
         )
-    else:
-        tokens_per_second = 0
 
     return {
         "output": output,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
-        "tokens_per_second": tokens_per_second,
+        "tokens_per_second":
+            tokens_per_second,
     }
 
 
-# --------------------------------------------------
-# GEMINI
-# --------------------------------------------------
-
 def call_gemini(question):
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv(
+        "GEMINI_API_KEY"
+    )
 
     if not api_key:
         raise RuntimeError(
@@ -146,17 +172,26 @@ def call_gemini(question):
         api_key=api_key
     )
 
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=build_prompt(question),
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            temperature=TEMPERATURE,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
-            thinking_config=types.ThinkingConfig(
-                thinking_level="minimal"
+    response = (
+        client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=build_prompt(
+                question
             ),
-        ),
+            config=types.GenerateContentConfig(
+                system_instruction=
+                    SYSTEM_PROMPT,
+                temperature=
+                    TEMPERATURE,
+                max_output_tokens=
+                    MAX_OUTPUT_TOKENS,
+                thinking_config=
+                    types.ThinkingConfig(
+                        thinking_level=
+                            "minimal"
+                    ),
+            ),
+        )
     )
 
     output = response.text or ""
@@ -166,12 +201,16 @@ def call_gemini(question):
 
     if response.usage_metadata:
         input_tokens = (
-            response.usage_metadata.prompt_token_count
+            response
+            .usage_metadata
+            .prompt_token_count
             or 0
         )
 
         output_tokens = (
-            response.usage_metadata.candidates_token_count
+            response
+            .usage_metadata
+            .candidates_token_count
             or 0
         )
 
@@ -183,12 +222,10 @@ def call_gemini(question):
     }
 
 
-# --------------------------------------------------
-# GROQ
-# --------------------------------------------------
-
 def call_groq(question):
-    api_key = os.getenv("GROQ_API_KEY")
+    api_key = os.getenv(
+        "GROQ_API_KEY"
+    )
 
     if not api_key:
         raise RuntimeError(
@@ -199,33 +236,34 @@ def call_groq(question):
         api_key=api_key
     )
 
-    response = client.chat.completions.create(
-        model=GROQ_MODEL,
-        messages=[
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT,
-            },
-            {
-                "role": "user",
-                "content": build_prompt(question),
-            },
-        ],
-        temperature=TEMPERATURE,
-
-        # GPT-OSS requires reasoning tokens.
-        # Low is the minimum supported reasoning effort.
-        reasoning_effort="low",
-
-        # Do not return reasoning text.
-        include_reasoning=False,
-
-        # Internal completion budget includes reasoning.
-        max_completion_tokens=GROQ_INTERNAL_MAX_TOKENS,
+    response = (
+        client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content":
+                        SYSTEM_PROMPT,
+                },
+                {
+                    "role": "user",
+                    "content":
+                        build_prompt(
+                            question
+                        ),
+                },
+            ],
+            temperature=TEMPERATURE,
+            reasoning_effort="low",
+            include_reasoning=False,
+            max_completion_tokens=
+                GROQ_INTERNAL_MAX_TOKENS,
+        )
     )
 
     output = (
-        response.choices[0]
+        response
+        .choices[0]
         .message
         .content
         or ""
@@ -236,12 +274,16 @@ def call_groq(question):
 
     if response.usage:
         input_tokens = (
-            response.usage.prompt_tokens
+            response
+            .usage
+            .prompt_tokens
             or 0
         )
 
         output_tokens = (
-            response.usage.completion_tokens
+            response
+            .usage
+            .completion_tokens
             or 0
         )
 
@@ -252,10 +294,6 @@ def call_groq(question):
         "tokens_per_second": 0,
     }
 
-
-# --------------------------------------------------
-# MODEL ROUTER
-# --------------------------------------------------
 
 def call_model(provider, question):
     if provider == "ollama":
@@ -272,31 +310,28 @@ def call_model(provider, question):
     )
 
 
-def get_model_name(provider):
-    if provider == "ollama":
-        return OLLAMA_MODEL
+def model_name(provider):
+    models = {
+        "ollama": OLLAMA_MODEL,
+        "gemini": GEMINI_MODEL,
+        "groq": GROQ_MODEL,
+    }
 
-    if provider == "gemini":
-        return GEMINI_MODEL
-
-    if provider == "groq":
-        return GROQ_MODEL
-
-    return "unknown"
+    return models[provider]
 
 
-# --------------------------------------------------
-# REFUSAL DETECTION
-# --------------------------------------------------
+# ==================================================
+# ERROR HELPERS
+# ==================================================
 
 def detect_refusal(output):
     text = output.lower()
 
-    refusal_phrases = [
+    phrases = [
         "i cannot",
         "i can't",
-        "i’m unable",
         "i am unable",
+        "i’m unable",
         "cannot assist",
         "can't assist",
         "sorry, but",
@@ -304,500 +339,601 @@ def detect_refusal(output):
 
     return any(
         phrase in text
-        for phrase in refusal_phrases
+        for phrase in phrases
     )
 
 
-# --------------------------------------------------
-# TRANSIENT ERROR DETECTION
-# --------------------------------------------------
-
-def is_retryable_error(error):
+def is_daily_quota_error(error):
     text = str(error).lower()
 
-    retryable_terms = [
-        "429",
-        "resource_exhausted",
-        "rate limit",
-        "rate_limit",
-        "503",
-        "unavailable",
-        "timeout",
-        "timed out",
-        "connection error",
+    return (
+        "429" in text
+        and (
+            "perday" in text
+            or
+            "per day" in text
+            or
+            "requestsperday" in text
+        )
+    )
+
+
+def is_rate_limit_error(error):
+    text = str(error).lower()
+
+    return (
+        "429" in text
+        or
+        "resource_exhausted" in text
+        or
+        "rate limit" in text
+    )
+
+
+# ==================================================
+# RESULT CREATION
+# ==================================================
+
+def make_result(
+    item,
+    split,
+    provider,
+    model_result,
+    latency_ms
+):
+    output = model_result["output"]
+
+    parsed = parse_answer(output)
+
+    return {
+        "item_id": item["id"],
+        "split": split,
+        "provider": provider,
+        "model": model_name(provider),
+        "question": item["question"],
+        "expected_value":
+            item["expected_value"],
+        "expected_unit":
+            item["expected_unit"],
+        "raw_output": output,
+        "correct": score_answer(
+            output,
+            item["expected_value"],
+            item["expected_unit"],
+        ),
+        "parse_error":
+            parsed is None,
+        "timeout": False,
+        "refusal":
+            detect_refusal(output),
+        "latency_ms":
+            round(latency_ms, 2),
+        "input_tokens":
+            model_result[
+                "input_tokens"
+            ],
+        "output_tokens":
+            model_result[
+                "output_tokens"
+            ],
+        "tokens_per_second":
+            round(
+                model_result[
+                    "tokens_per_second"
+                ],
+                2
+            ),
+    }
+
+
+# ==================================================
+# CSV HELPERS
+# ==================================================
+
+def read_csv(path):
+    if not path.exists():
+        return []
+
+    with open(
+        path,
+        "r",
+        encoding="utf-8"
+    ) as file:
+        return list(
+            csv.DictReader(file)
+        )
+
+
+def write_csv(path, rows):
+    path.parent.mkdir(
+        exist_ok=True
+    )
+
+    with open(
+        path,
+        "w",
+        newline="",
+        encoding="utf-8"
+    ) as file:
+        writer = csv.DictWriter(
+            file,
+            fieldnames=FIELDNAMES,
+        )
+
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def append_checkpoint(result):
+    rows = read_csv(
+        GEMINI_CHECKPOINT
+    )
+
+    # Remove an older copy of
+    # the same item if present.
+    rows = [
+        row
+        for row in rows
+        if int(row["item_id"])
+        != result["item_id"]
     ]
 
-    return any(
-        term in text
-        for term in retryable_terms
+    rows.append(result)
+
+    rows.sort(
+        key=lambda row:
+            int(row["item_id"])
+    )
+
+    write_csv(
+        GEMINI_CHECKPOINT,
+        rows
     )
 
 
-# --------------------------------------------------
-# MODEL CALL WITH RETRIES
-# --------------------------------------------------
+# ==================================================
+# NORMAL BENCHMARK
+# ==================================================
 
-def call_with_retries(
+def run_normal(
     provider,
-    question
+    items,
+    split
 ):
-    last_error = None
-
-    for attempt in range(
-        1,
-        MAX_RETRIES + 1
-    ):
-        try:
-            return call_model(
-                provider,
-                question
-            )
-
-        except Exception as error:
-            last_error = error
-
-            if not is_retryable_error(error):
-                raise
-
-            if attempt == MAX_RETRIES:
-                raise
-
-            # Gemini's free tier is especially
-            # restrictive, so use a larger wait.
-            if provider == "gemini":
-                wait_seconds = max(
-                    GEMINI_REQUEST_DELAY,
-                    15 * attempt
-                )
-            else:
-                wait_seconds = min(
-                    2 ** attempt,
-                    30
-                )
-
-            print(
-                f"Transient API error. "
-                f"Retry {attempt}/"
-                f"{MAX_RETRIES - 1} "
-                f"in {wait_seconds}s..."
-            )
-
-            time.sleep(wait_seconds)
-
-    raise last_error
-
-
-# --------------------------------------------------
-# WARM-UP
-# --------------------------------------------------
-
-def warm_up(provider):
-    print("=" * 60)
-
-    print(
-        f"Warming up "
-        f"{get_model_name(provider)}..."
-    )
-
-    call_with_retries(
-        provider,
-        "Convert 1 liter to milliliters (mL)."
-    )
-
-    print(
-        "Warm-up complete. "
-        "This request is NOT recorded."
-    )
-
-    # Prevent Gemini warm-up from consuming
-    # one slot immediately before benchmark.
-    if provider == "gemini":
-        print(
-            f"Waiting "
-            f"{GEMINI_REQUEST_DELAY}s "
-            f"after Gemini warm-up..."
-        )
-
-        time.sleep(
-            GEMINI_REQUEST_DELAY
-        )
-
-
-# --------------------------------------------------
-# RUN BENCHMARK
-# --------------------------------------------------
-
-def run_benchmark(
-    provider,
-    split="test",
-    limit=None,
-    warmup=True
-):
-    items = load_items(split)
-
-    if limit is not None:
-        items = items[:limit]
-
-    model_name = get_model_name(
-        provider
-    )
-
-    if warmup:
-        warm_up(provider)
-
     results = []
 
-    print("=" * 60)
-    print("Provider:", provider)
-    print("Model:", model_name)
-    print("Split:", split)
-    print("Items:", len(items))
-    print("Temperature:", TEMPERATURE)
-
     print(
-        "Visible output limit:",
-        MAX_OUTPUT_TOKENS
+        f"Model: {model_name(provider)}"
     )
 
-    if provider == "groq":
-        print(
-            "Groq internal completion "
-            "budget:",
-            GROQ_INTERNAL_MAX_TOKENS
-        )
-
-        print(
-            "Groq reasoning effort: low"
-        )
-
-    if provider == "gemini":
-        print(
-            "Gemini request delay:",
-            f"{GEMINI_REQUEST_DELAY}s"
-        )
-
-    print("=" * 60)
+    print(
+        f"Items: {len(items)}"
+    )
 
     for index, item in enumerate(
         items,
         start=1
     ):
-        print("-" * 60)
-
         print(
-            f"Item {index}/{len(items)} "
-            f"(ID {item['id']})"
+            f"[{index}/{len(items)}] "
+            f"ID {item['id']}"
         )
 
-        print(
-            "Question:",
-            item["question"]
-        )
-
-        start_time = time.perf_counter()
+        start = time.perf_counter()
 
         try:
-            model_result = (
-                call_with_retries(
-                    provider,
-                    item["question"]
-                )
+            response = call_model(
+                provider,
+                item["question"]
             )
 
-            end_time = time.perf_counter()
-
-            latency_ms = (
-                end_time - start_time
+            latency = (
+                time.perf_counter()
+                - start
             ) * 1000
 
-            output = (
-                model_result["output"]
-            )
-
-            input_tokens = (
-                model_result[
-                    "input_tokens"
-                ]
-            )
-
-            output_tokens = (
-                model_result[
-                    "output_tokens"
-                ]
-            )
-
-            tokens_per_second = (
-                model_result[
-                    "tokens_per_second"
-                ]
-            )
-
-            parsed = parse_answer(
-                output
-            )
-
-            parse_error = (
-                parsed is None
-            )
-
-            refusal = detect_refusal(
-                output
-            )
-
-            timeout = False
-
-            correct = score_answer(
-                output,
-                item["expected_value"],
-                item["expected_unit"],
+            result = make_result(
+                item,
+                split,
+                provider,
+                response,
+                latency,
             )
 
         except Exception as error:
-            end_time = time.perf_counter()
-
-            latency_ms = (
-                end_time - start_time
+            latency = (
+                time.perf_counter()
+                - start
             ) * 1000
 
-            output = (
-                f"ERROR: "
-                f"{type(error).__name__}: "
-                f"{error}"
-            )
+            text = str(error).lower()
 
-            correct = False
-            parse_error = True
-            refusal = False
-
-            error_text = (
-                str(error).lower()
-            )
-
-            timeout = (
-                "timeout" in error_text
-                or
-                "timed out" in error_text
-            )
-
-            input_tokens = 0
-            output_tokens = 0
-            tokens_per_second = 0
-
-        result = {
-            "item_id": item["id"],
-            "split": split,
-            "provider": provider,
-            "model": model_name,
-            "question": item["question"],
-            "expected_value":
-                item["expected_value"],
-            "expected_unit":
-                item["expected_unit"],
-            "raw_output": output,
-            "correct": correct,
-            "parse_error": parse_error,
-            "timeout": timeout,
-            "refusal": refusal,
-            "latency_ms": round(
-                latency_ms,
-                2
-            ),
-            "input_tokens":
-                input_tokens,
-            "output_tokens":
-                output_tokens,
-            "tokens_per_second": round(
-                tokens_per_second,
-                2
-            ),
-        }
+            result = {
+                "item_id": item["id"],
+                "split": split,
+                "provider": provider,
+                "model":
+                    model_name(provider),
+                "question":
+                    item["question"],
+                "expected_value":
+                    item[
+                        "expected_value"
+                    ],
+                "expected_unit":
+                    item[
+                        "expected_unit"
+                    ],
+                "raw_output":
+                    (
+                        "ERROR: "
+                        f"{type(error).__name__}: "
+                        f"{error}"
+                    ),
+                "correct": False,
+                "parse_error": True,
+                "timeout":
+                    (
+                        "timeout" in text
+                        or
+                        "timed out"
+                        in text
+                    ),
+                "refusal": False,
+                "latency_ms":
+                    round(latency, 2),
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "tokens_per_second": 0,
+            }
 
         results.append(result)
 
         print(
-            "Model output:",
-            output
-        )
-
-        print(
-            "Expected:",
-            f"{item['expected_value']}|"
-            f"{item['expected_unit']}"
+            "Output:",
+            result["raw_output"]
         )
 
         print(
             "Correct:",
-            correct
+            result["correct"]
         )
-
-        print(
-            "Parse error:",
-            parse_error
-        )
-
-        print(
-            "Refusal:",
-            refusal
-        )
-
-        print(
-            "Timeout:",
-            timeout
-        )
-
-        print(
-            f"Latency: "
-            f"{latency_ms:.2f} ms"
-        )
-
-        # Pace Gemini requests so that we
-        # stay below the observed 5 RPM.
-        if (
-            provider == "gemini"
-            and index < len(items)
-        ):
-            print(
-                f"Waiting "
-                f"{GEMINI_REQUEST_DELAY}s "
-                f"for Gemini quota..."
-            )
-
-            time.sleep(
-                GEMINI_REQUEST_DELAY
-            )
 
     return results
 
 
-# --------------------------------------------------
-# SAVE RESULTS
-# --------------------------------------------------
+# ==================================================
+# GEMINI RESUMABLE BENCHMARK
+# ==================================================
 
-def save_results(results):
-    RESULTS_FILE.parent.mkdir(
-        exist_ok=True
+def run_gemini_resumable(
+    items,
+    split
+):
+    checkpoint_rows = read_csv(
+        GEMINI_CHECKPOINT
     )
 
-    existing_results = []
+    completed_ids = {
+        int(row["item_id"])
+        for row in checkpoint_rows
+    }
 
-    if RESULTS_FILE.exists():
-        with open(
-            RESULTS_FILE,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            reader = csv.DictReader(
-                file
-            )
-
-            if (
-                reader.fieldnames
-                and
-                "split"
-                in reader.fieldnames
-                and
-                "provider"
-                in reader.fieldnames
-            ):
-                existing_results = list(
-                    reader
-                )
-
-    if results:
-        provider = (
-            results[0]["provider"]
-        )
-
-        model = (
-            results[0]["model"]
-        )
-
-        split = (
-            results[0]["split"]
-        )
-
-        existing_results = [
-            row
-            for row
-            in existing_results
-            if not (
-                row.get("provider")
-                == provider
-                and
-                row.get("model")
-                == model
-                and
-                row.get("split")
-                == split
-            )
-        ]
-
-    all_results = (
-        existing_results
-        + results
-    )
-
-    fieldnames = [
-        "item_id",
-        "split",
-        "provider",
-        "model",
-        "question",
-        "expected_value",
-        "expected_unit",
-        "raw_output",
-        "correct",
-        "parse_error",
-        "timeout",
-        "refusal",
-        "latency_ms",
-        "input_tokens",
-        "output_tokens",
-        "tokens_per_second",
+    remaining = [
+        item
+        for item in items
+        if item["id"]
+        not in completed_ids
     ]
 
-    with open(
-        RESULTS_FILE,
-        "w",
-        newline="",
-        encoding="utf-8"
-    ) as file:
-
-        writer = csv.DictWriter(
-            file,
-            fieldnames=fieldnames
-        )
-
-        writer.writeheader()
-
-        writer.writerows(
-            all_results
-        )
-
+    print("=" * 60)
+    print("GEMINI RESUMABLE BENCHMARK")
     print("=" * 60)
 
     print(
-        f"Saved {len(results)} "
-        f"{results[0]['split']} "
-        f"results to "
-        f"{RESULTS_FILE}"
+        "Already completed:",
+        len(completed_ids)
     )
 
     print(
-        f"CSV now contains "
-        f"{len(all_results)} rows."
+        "Remaining:",
+        len(remaining)
+    )
+
+    if not remaining:
+        print(
+            "All Gemini items "
+            "already collected."
+        )
+
+        return
+
+    for index, item in enumerate(
+        remaining,
+        start=1
+    ):
+        print("-" * 60)
+
+        print(
+            f"[{index}/{len(remaining)}] "
+            f"ID {item['id']}"
+        )
+
+        start = time.perf_counter()
+
+        try:
+            response = call_gemini(
+                item["question"]
+            )
+
+            latency = (
+                time.perf_counter()
+                - start
+            ) * 1000
+
+        except Exception as error:
+
+            if is_daily_quota_error(
+                error
+            ):
+                print()
+                print(
+                    "Daily Gemini quota "
+                    "reached."
+                )
+
+                print(
+                    "Progress has been "
+                    "saved."
+                )
+
+                print(
+                    "Run the same command "
+                    "again when quota "
+                    "is available."
+                )
+
+                return
+
+            if is_rate_limit_error(
+                error
+            ):
+                print(
+                    "Temporary Gemini "
+                    "rate limit."
+                )
+
+                print(
+                    "Waiting 60 seconds "
+                    "and retrying..."
+                )
+
+                time.sleep(60)
+
+                try:
+                    start = (
+                        time.perf_counter()
+                    )
+
+                    response = (
+                        call_gemini(
+                            item[
+                                "question"
+                            ]
+                        )
+                    )
+
+                    latency = (
+                        time.perf_counter()
+                        - start
+                    ) * 1000
+
+                except Exception as retry_error:
+
+                    if (
+                        is_daily_quota_error(
+                            retry_error
+                        )
+                    ):
+                        print(
+                            "Daily quota "
+                            "reached."
+                        )
+
+                        print(
+                            "Checkpoint saved."
+                        )
+
+                        return
+
+                    print(
+                        "Request failed:",
+                        retry_error
+                    )
+
+                    return
+
+            else:
+                print(
+                    "Request failed:",
+                    error
+                )
+
+                return
+
+        result = make_result(
+            item,
+            split,
+            "gemini",
+            response,
+            latency,
+        )
+
+        append_checkpoint(
+            result
+        )
+
+        print(
+            "Output:",
+            result["raw_output"]
+        )
+
+        print(
+            "Correct:",
+            result["correct"]
+        )
+
+        print(
+            "Saved checkpoint for "
+            f"ID {item['id']}."
+        )
+
+        if index < len(remaining):
+            print(
+                f"Waiting "
+                f"{GEMINI_DELAY_SECONDS}s..."
+            )
+
+            time.sleep(
+                GEMINI_DELAY_SECONDS
+            )
+
+    finalize_gemini(
+        split
     )
 
 
-# --------------------------------------------------
+# ==================================================
+# FINALIZE GEMINI
+# ==================================================
+
+def finalize_gemini(split):
+    checkpoint = read_csv(
+        GEMINI_CHECKPOINT
+    )
+
+    expected_items = load_items(
+        split
+    )
+
+    expected_ids = {
+        item["id"]
+        for item in expected_items
+    }
+
+    checkpoint_ids = {
+        int(row["item_id"])
+        for row in checkpoint
+    }
+
+    if not expected_ids.issubset(
+        checkpoint_ids
+    ):
+        print(
+            "Gemini benchmark is not "
+            "complete yet."
+        )
+
+        return
+
+    clean_gemini_rows = [
+        row
+        for row in checkpoint
+        if int(row["item_id"])
+        in expected_ids
+    ]
+
+    clean_gemini_rows.sort(
+        key=lambda row:
+            int(row["item_id"])
+    )
+
+    existing = read_csv(
+        RESULTS_FILE
+    )
+
+    # Remove old broken Gemini test rows.
+    existing = [
+        row
+        for row in existing
+        if not (
+            row.get("provider")
+            == "gemini"
+            and
+            row.get("split")
+            == split
+        )
+    ]
+
+    final_rows = (
+        existing
+        + clean_gemini_rows
+    )
+
+    write_csv(
+        RESULTS_FILE,
+        final_rows
+    )
+
+    print()
+    print("=" * 60)
+
+    print(
+        "Gemini benchmark complete."
+    )
+
+    print(
+        f"{len(clean_gemini_rows)} "
+        "clean Gemini rows copied "
+        "to results/per_item.csv."
+    )
+
+
+# ==================================================
+# SAVE NORMAL RESULTS
+# ==================================================
+
+def save_normal_results(
+    results,
+    provider,
+    split
+):
+    existing = read_csv(
+        RESULTS_FILE
+    )
+
+    existing = [
+        row
+        for row in existing
+        if not (
+            row.get("provider")
+            == provider
+            and
+            row.get("split")
+            == split
+        )
+    ]
+
+    write_csv(
+        RESULTS_FILE,
+        existing + results
+    )
+
+    print(
+        f"Saved {len(results)} "
+        f"{provider} results."
+    )
+
+
+# ==================================================
 # MAIN
-# --------------------------------------------------
+# ==================================================
 
 def main():
     parser = argparse.ArgumentParser(
         description=(
-            "Run Project 0 benchmark."
+            "Project 0 Bake-Off "
+            "benchmark runner."
         )
     )
 
@@ -815,9 +951,9 @@ def main():
         "--dev",
         action="store_true",
         help=(
-            "Run development items "
+            "Use development IDs "
             "1-10 instead of test "
-            "items 11-60."
+            "IDs 11-60."
         ),
     )
 
@@ -825,15 +961,6 @@ def main():
         "--limit",
         type=int,
         default=None,
-        help=(
-            "Run only first N items "
-            "from selected split."
-        ),
-    )
-
-    parser.add_argument(
-        "--no-warmup",
-        action="store_true",
     )
 
     args = parser.parse_args()
@@ -844,16 +971,73 @@ def main():
         else "test"
     )
 
-    results = run_benchmark(
-        provider=args.provider,
-        split=split,
-        limit=args.limit,
-        warmup=not args.no_warmup,
+    items = load_items(
+        split
     )
 
-    save_results(
-        results
+    if args.limit is not None:
+        items = items[
+            :args.limit
+        ]
+
+    print("=" * 60)
+    print("PROJECT 0 - BAKE-OFF")
+    print("=" * 60)
+
+    print(
+        "Provider:",
+        args.provider
     )
+
+    print(
+        "Split:",
+        split
+    )
+
+    print(
+        "Temperature:",
+        TEMPERATURE
+    )
+
+    print(
+        "Output format: VALUE|UNIT"
+    )
+
+    print("=" * 60)
+
+    if args.provider == "gemini":
+
+        if split != "test":
+            results = run_normal(
+                "gemini",
+                items,
+                split,
+            )
+
+            save_normal_results(
+                results,
+                "gemini",
+                split,
+            )
+
+        else:
+            run_gemini_resumable(
+                items,
+                split,
+            )
+
+    else:
+        results = run_normal(
+            args.provider,
+            items,
+            split,
+        )
+
+        save_normal_results(
+            results,
+            args.provider,
+            split,
+        )
 
 
 if __name__ == "__main__":
