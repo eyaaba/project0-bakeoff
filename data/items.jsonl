@@ -1,1 +1,5 @@
 {"id": 1, "question": "Convert 2.5 liters to milliliters (mL).", "expected_value": 2500, "expected_unit": "mL"}
+{"id": 2, "question": "Convert 3.2 kilometers to meters (m).", "expected_value": 3200, "expected_unit": "m"}
+{"id": 3, "question": "Convert 4500 grams to kilograms (kg).", "expected_value": 4.5, "expected_unit": "kg"}
+{"id": 4, "question": "Convert 90 minutes to hours (h).", "expected_value": 1.5, "expected_unit": "h"}
+{"id": 5, "question": "A car travels at 72 kilometers per hour. Convert this speed to meters per second (m/s).", "expected_value": 20, "expected_unit": "m/s"}
