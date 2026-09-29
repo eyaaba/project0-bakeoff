@@ -1,8 +1,5 @@
 # Project 0 — Bake-Off
 
-CS496 AI Engineering  
-Mediterranean Institute of Technology  
-Fall 2026
 
 ## Overview
 
