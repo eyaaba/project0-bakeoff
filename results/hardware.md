@@ -25,7 +25,9 @@
 
 - Benchmark date: 2026-09-22
 - Temperature: 0
-- Visible output-token limit: 32
+- Output-token limit: 256 in the final harness (same for all three models). The Llama run used 32, but its longest answer was 7 tokens, so the limit never cut an answer off and the results are the same
+- Request timeout: 60 s
+- Warm-up: one unrecorded request before the timed run (the first measured Llama call took 3.6 s, in line with the others, so no cold start was recorded)
 - Requests: sequential
 - Development items: 10
 - Official test items: 50

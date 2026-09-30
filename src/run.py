@@ -29,10 +29,15 @@ GEMINI_MODEL = "gemini-3.6-flash"
 GROQ_MODEL = "openai/gpt-oss-120b"
 
 TEMPERATURE = 0
-MAX_OUTPUT_TOKENS = 32
 
-# GPT-OSS reasoning uses completion tokens.
-GROQ_INTERNAL_MAX_TOKENS = 256
+# Same output-token limit for all three models.
+# GPT-OSS spends completion tokens on reasoning,
+# so 32 was too small for it; the other models
+# stop after a few tokens anyway.
+MAX_OUTPUT_TOKENS = 256
+
+# A request slower than this counts as a timeout.
+REQUEST_TIMEOUT_SECONDS = 60
 
 # Keep Gemini below the observed RPM limit.
 GEMINI_DELAY_SECONDS = 13
@@ -97,8 +102,36 @@ def load_items(split):
 # MODEL CALLS
 # ==================================================
 
+OLLAMA_CLIENT = ollama.Client(
+    timeout=REQUEST_TIMEOUT_SECONDS
+)
+
+
+def warm_up_ollama():
+    """
+    Load the model into memory before timing.
+
+    This call is not recorded, so model-loading
+    time does not distort the measured latency.
+    """
+
+    OLLAMA_CLIENT.chat(
+        model=OLLAMA_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": "Hello",
+            },
+        ],
+        options={
+            "num_predict": 1,
+        },
+        keep_alive="10m",
+    )
+
+
 def call_ollama(question):
-    response = ollama.chat(
+    response = OLLAMA_CLIENT.chat(
         model=OLLAMA_MODEL,
         messages=[
             {
@@ -169,7 +202,12 @@ def call_gemini(question):
         )
 
     client = genai.Client(
-        api_key=api_key
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            # Milliseconds.
+            timeout=
+                REQUEST_TIMEOUT_SECONDS * 1000
+        ),
     )
 
     response = (
@@ -233,7 +271,8 @@ def call_groq(question):
         )
 
     client = Groq(
-        api_key=api_key
+        api_key=api_key,
+        timeout=REQUEST_TIMEOUT_SECONDS,
     )
 
     response = (
@@ -257,7 +296,7 @@ def call_groq(question):
             reasoning_effort="low",
             include_reasoning=False,
             max_completion_tokens=
-                GROQ_INTERNAL_MAX_TOKENS,
+                MAX_OUTPUT_TOKENS,
         )
     )
 
@@ -510,6 +549,10 @@ def run_normal(
         f"Items: {len(items)}"
     )
 
+    if provider == "ollama":
+        print("Warming up Ollama (not recorded)...")
+        warm_up_ollama()
+
     for index, item in enumerate(
         items,
         start=1
@@ -546,7 +589,9 @@ def run_normal(
                 - start
             ) * 1000
 
-            text = str(error).lower()
+            text = (
+                f"{type(error).__name__} {error}"
+            ).lower()
 
             result = {
                 "item_id": item["id"],

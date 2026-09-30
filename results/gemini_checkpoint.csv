@@ -1,0 +1,21 @@
+item_id,split,provider,model,question,expected_value,expected_unit,raw_output,correct,parse_error,timeout,refusal,latency_ms,input_tokens,output_tokens,tokens_per_second
+11,test,gemini,gemini-3.6-flash,Convert 0.006 kilometers to millimeters (mm).,6000,mm,6000|mm,True,False,False,False,3065.09,80,6,0
+12,test,gemini,gemini-3.6-flash,A rope is 2.4 meters long. Express its length in millimeters (mm).,2400,mm,2400|mm,True,False,False,False,3666.19,85,6,0
+13,test,gemini,gemini-3.6-flash,Convert 6800 milligrams to grams (g).,6.8,g,6.8|g,True,False,False,False,1864.92,79,5,0
+14,test,gemini,gemini-3.6-flash,Convert 3.25 kilograms to grams (g).,3250,g,3250|g,True,False,False,False,1824.99,79,6,0
+15,test,gemini,gemini-3.6-flash,Convert 0.075 kilograms to milligrams (mg).,75000,mg,75000|mg,True,False,False,False,1876.92,80,7,0
+16,test,gemini,gemini-3.6-flash,A package weighs 12500 grams. Express its mass in kilograms (kg).,12.5,kg,12.5|kg,True,False,False,False,2052.83,86,6,0
+17,test,gemini,gemini-3.6-flash,Convert 840 milligrams to grams (g).,0.84,g,0.84|g,True,False,False,False,1792.95,78,6,0
+18,test,gemini,gemini-3.6-flash,Convert 6.4 grams to milligrams (mg).,6400,mg,6400|mg,True,False,False,False,1729.96,78,6,0
+19,test,gemini,gemini-3.6-flash,Three identical boxes each weigh 1.5 kilograms. What is their total mass in grams (g)?,4500,g,4500|g,True,False,False,False,2432.95,88,6,0
+20,test,gemini,gemini-3.6-flash,"A container holds 2.75 kilograms of flour. After 750 grams are removed, how much flour remains in kilograms (kg)?",2,kg,2|kg,True,False,False,False,2121.35,97,3,0
+21,test,gemini,gemini-3.6-flash,Convert 3.6 liters to milliliters (mL).,3600,mL,3600|mL,True,False,False,False,2028.29,78,6,0
+22,test,gemini,gemini-3.6-flash,Convert 850 milliliters to liters (L).,0.85,L,0.85|L,True,False,False,False,2920.75,78,6,0
+23,test,gemini,gemini-3.6-flash,Convert 0.045 liters to milliliters (mL).,45,mL,45|mL,True,False,False,False,8402.77,80,4,0
+24,test,gemini,gemini-3.6-flash,A tank contains 12500 milliliters of water. Express this volume in liters (L).,12.5,L,12.5|L,True,False,False,False,4096.25,88,6,0
+25,test,gemini,gemini-3.6-flash,Four bottles each contain 750 milliliters. What is their total volume in liters (L)?,3,L,3|L,True,False,False,False,2153.16,87,3,0
+26,test,gemini,gemini-3.6-flash,A 5-liter container has 1750 milliliters removed. How much liquid remains in liters (L)?,3.25,L,3.25|L,True,False,False,False,2971.92,91,6,0
+27,test,gemini,gemini-3.6-flash,Convert 6.25 liters to milliliters (mL).,6250,mL,6250|mL,True,False,False,False,2079.05,79,6,0
+28,test,gemini,gemini-3.6-flash,A recipe requires 1.2 liters of water. You already added 450 milliliters. How many milliliters (mL) are still needed?,750,mL,750|mL,True,False,False,False,3750.66,97,5,0
+29,test,gemini,gemini-3.6-flash,Convert 2.5 hours to minutes (min).,150,min,150|min,True,False,False,False,1948.25,78,5,0
+30,test,gemini,gemini-3.6-flash,Convert 7200 seconds to hours (h).,2,h,2|h,True,False,False,False,2318.24,79,3,0

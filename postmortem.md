@@ -56,11 +56,23 @@ A later run revealed an additional free-tier daily request quota. Because quota 
 
 A clean Gemini result must therefore be collected without counting quota failures as model errors.
 
+On 2026-09-30 we reran Gemini with the resumable runner. It answered items 11-30 (all 20 correct) and then stopped on the daily quota of about 20 requests. With the deadline that day, we could not wait for the quota to reset, so the report shows Gemini on 20 of the 50 items. This is the main weakness of our comparison: we should have started the Gemini run on day one, spread over several days, or used a paid key (the 50 requests would have cost less than one cent).
+
 ### 6. Development and test data needed to be separated
 
 Some of the first questions were used while debugging prompts and scoring.
 
 To prevent these development interactions from contaminating the final evaluation, IDs 1-10 were designated as the development set and IDs 11-60 as the untouched 50-item test set.
+
+### 7. The output-token limit was not the same for all models
+
+To fix the empty GPT-OSS answers, only the Groq call was given 256 completion tokens, while Llama and Gemini kept 32. The brief requires the same limit for every model, so the first comparison was not fully fair.
+
+All three models now use the same 256-token limit. We checked whether the old limit had changed any result: the longest Llama and Gemini answers were 7 tokens, far below 32, so at temperature 0 the limit never cut an answer off and the Llama results stay valid without a rerun. Gemini was rerun anyway because of the quota errors.
+
+### 8. The cost model hid quota errors
+
+The first cost script divided Gemini's token cost by all 50 rows, including 43 quota errors with zero tokens. This made Gemini look about seven times cheaper than it is. Costs are now computed only from requests that returned an answer.
 
 ## Lessons Learned
 
