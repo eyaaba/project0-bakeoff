@@ -1,4 +1,4 @@
 provider,model,test_items,correct,accuracy_percent,parse_errors,timeouts,refusals,p50_latency_ms,p95_latency_ms,total_input_tokens,total_output_tokens,avg_tokens_per_second
 ollama,llama3:latest,50,16,32.0,1,0,0,4506.07,7445.13,4376,264,5.33
 groq,openai/gpt-oss-120b,50,50,100.0,0,0,0,1394.52,3480.98,7322,2865,0
-gemini,gemini-3.6-flash,20,20,100.0,0,0,0,2137.26,4096.25,1665,107,0
+gemini,gemini-3.6-flash,50,47,94.0,0,0,0,2406.72,6951.36,4219,305,0

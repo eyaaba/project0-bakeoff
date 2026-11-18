@@ -1,85 +1,51 @@
 # Project 0 Bake-Off — Postmortem
 
-## Overview
-
-This project benchmarked three language-model deployment approaches on unit-conversion word problems:
-
-- Llama 3 8B Q4_0 running locally through Ollama
-- Gemini 3.6 Flash through the Gemini API
-- GPT-OSS 120B through the Groq API
-
-The evaluation harness uses a fixed prompt, deterministic generation settings, automatic parsing, automatic scoring, per-request latency measurement, token accounting, and CSV result storage.
-
-The dataset contains 60 items. IDs 1-10 were reserved for development and debugging, while IDs 11-60 formed the final 50-item test set.
+We compared Llama 3 8B (local, Ollama), Gemini 3.6 Flash (Gemini API) and GPT-OSS 120B (Groq API) on 50 unit-conversion word problems, scored automatically from one CSV row per request.
 
 ## What Went Wrong
 
 ### 1. Unit formatting caused false failures
 
-During early development, models sometimes returned full unit names such as `milliliters` instead of the expected symbol `mL`.
+In early tests, models wrote `milliliters` instead of `mL`. We changed every question to name the required unit symbol. The parser stayed strict.
 
-The task was therefore clarified so every question explicitly states the required unit symbol. The parser still requires the strict `VALUE|UNIT` format.
+### 2. Local cold start
 
-### 2. Local inference had a large cold-start cost
+The first Ollama request was much slower because the model had to load. We added one unrecorded warm-up request and `keep_alive`.
 
-The first Ollama request could be much slower because the model had to be loaded.
+### 3. Llama: right format, wrong maths
 
-An unrecorded warm-up request and Ollama `keep_alive` were added so model-loading time would not distort the measured request latency.
+Llama almost always followed `VALUE|UNIT` but got 16/50: `0.075 kg -> mg` gave `7.5|mg` (expected `75000|mg`), `12500 g -> kg` gave `125|kg`. Format compliance says nothing about correctness.
 
-### 3. Llama produced valid but mathematically incorrect answers
+### 4. GPT-OSS returned empty answers
 
-The local Llama 3 model usually followed the required output format but made several conversion and arithmetic mistakes.
+GPT-OSS reasons before answering. With a 32-token limit, the reasoning used the whole budget and the visible answer was empty. We set low reasoning effort and a 256-token limit; it then scored 50/50.
 
-For example:
+### 5. The output-token limit was not the same for all models
 
-- `0.075 kg -> mg` was answered as `7.5|mg` instead of `75000|mg`.
-- `12500 g -> kg` was answered as `125|kg` instead of `12.5|kg`.
-- A multi-step flour problem was answered as `1.875|kg` instead of `2|kg`.
+That fix first gave 256 tokens to GPT-OSS only, while the others kept 32, which the brief does not allow. All three now use 256. Llama was not rerun: its longest answer is 7 tokens, so at temperature 0 the old limit never cut an answer.
 
-This demonstrated why format compliance alone is not sufficient for evaluating model quality.
+### 6. Gemini free-tier quota
 
-### 4. GPT-OSS initially returned empty visible answers
+The first Gemini run was mostly HTTP 429 errors. We added pacing and a retry, then found a second limit: 20 requests per day. It is counted per Google project, not per key, so a second key from an already-used project gave us one request. We wrote a resumable runner and needed two sessions on different days and three keys to get all 50 answers.
 
-GPT-OSS 120B performs internal reasoning. With the initial 32-token completion budget, reasoning consumed the available completion budget and the visible answer was often empty.
+Our first report therefore showed Gemini on 20 items only, and not a fair 20: the test set is ordered by topic, so those were the length, mass and volume items. The harder temperature, speed and area items came later (Llama: 11/20 on items 11-30, 5/30 on items 31-60). Gemini's latency was also measured on two different days. A paid key would have cost less than one cent.
 
-The Groq configuration was changed to use low reasoning effort and a larger internal completion budget while keeping the required final response format short.
+### 7. Gemini lost points on unit spelling
 
-After this correction, GPT-OSS completed all 50 test items correctly with no parse errors.
+Gemini's three errors have the right value but the wrong unit spelling: `20|deg C`, `-10|degC`, `77|°F` instead of `C` and `F`. We kept the exact-unit rule and counted them wrong: changing the scorer after seeing the answers would be tuning on the test set.
 
-### 5. Gemini free-tier quotas disrupted the benchmark
+### 8. Dev and test data were mixed at first
 
-The first Gemini benchmark generated many HTTP 429 `RESOURCE_EXHAUSTED` errors.
+The first questions were used while debugging the prompt and parser. We reserved IDs 1-10 as the dev set and kept IDs 11-60 as the untouched test set.
 
-Initially this appeared to be a requests-per-minute problem. Request pacing and retry logic were added.
+### 9. The cost model hid quota errors
 
-A later run revealed an additional free-tier daily request quota. Because quota failures are infrastructure failures rather than incorrect model answers, the failed Gemini run cannot be treated as a valid measurement of model accuracy.
-
-A clean Gemini result must therefore be collected without counting quota failures as model errors.
-
-On 2026-09-30 we reran Gemini with the resumable runner. It answered items 11-30 (all 20 correct) and then stopped on the daily quota of about 20 requests. With the deadline that day, we could not wait for the quota to reset, so the report shows Gemini on 20 of the 50 items. This is the main weakness of our comparison: we should have started the Gemini run on day one, spread over several days, or used a paid key (the 50 requests would have cost less than one cent).
-
-### 6. Development and test data needed to be separated
-
-Some of the first questions were used while debugging prompts and scoring.
-
-To prevent these development interactions from contaminating the final evaluation, IDs 1-10 were designated as the development set and IDs 11-60 as the untouched 50-item test set.
-
-### 7. The output-token limit was not the same for all models
-
-To fix the empty GPT-OSS answers, only the Groq call was given 256 completion tokens, while Llama and Gemini kept 32. The brief requires the same limit for every model, so the first comparison was not fully fair.
-
-All three models now use the same 256-token limit. We checked whether the old limit had changed any result: the longest Llama and Gemini answers were 7 tokens, far below 32, so at temperature 0 the limit never cut an answer off and the Llama results stay valid without a rerun. Gemini was rerun anyway because of the quota errors.
-
-### 8. The cost model hid quota errors
-
-The first cost script divided Gemini's token cost by all 50 rows, including 43 quota errors with zero tokens. This made Gemini look about seven times cheaper than it is. Costs are now computed only from requests that returned an answer.
+The first cost script divided Gemini's token cost by all 50 rows, including 43 quota errors with zero tokens, which made Gemini look about seven times cheaper. Costs now use only requests that returned an answer.
 
 ## Lessons Learned
 
-A model benchmark is not only about calling several models and comparing their answers. The evaluation infrastructure itself can strongly affect the measured results.
-
-Rate limits, hidden reasoning tokens, cold starts, strict formatting, parser behavior, and development-set contamination all affected this project.
-
-The most important lesson was to separate model failures from infrastructure failures. A mathematically wrong answer should count against model accuracy, while an API quota failure should be reported as an infrastructure issue rather than interpreted as a reasoning failure.
-
-The project also showed the value of storing one row per request. The per-item CSV made it possible to inspect failures, reproduce summary metrics, and identify problems in the benchmark configuration.
+- The evaluation harness can change the result as much as the model: token limits, hidden reasoning tokens, cold starts, quotas and parser strictness all moved our numbers.
+- Separate model failures from infrastructure failures. A wrong number counts against the model; a quota error does not.
+- Start the rate-limited runs on day one, and shuffle the test set so that a partial run is still a fair sample.
+- Fix the scoring rule before the run and do not touch it afterwards.
+- One row per request made every one of these problems visible and fixable.

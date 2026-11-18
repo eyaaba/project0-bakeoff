@@ -122,3 +122,33 @@ item_id,split,provider,model,question,expected_value,expected_unit,raw_output,co
 28,test,gemini,gemini-3.6-flash,A recipe requires 1.2 liters of water. You already added 450 milliliters. How many milliliters (mL) are still needed?,750,mL,750|mL,True,False,False,False,3750.66,97,5,0
 29,test,gemini,gemini-3.6-flash,Convert 2.5 hours to minutes (min).,150,min,150|min,True,False,False,False,1948.25,78,5,0
 30,test,gemini,gemini-3.6-flash,Convert 7200 seconds to hours (h).,2,h,2|h,True,False,False,False,2318.24,79,3,0
+31,test,gemini,gemini-3.6-flash,Convert 135 minutes to seconds (s).,8100,s,8100|s,True,False,False,False,3211.77,78,6,0
+32,test,gemini,gemini-3.6-flash,Convert 0.75 hours to seconds (s).,2700,s,2700|s,True,False,False,False,3439.06,79,6,0
+33,test,gemini,gemini-3.6-flash,A movie lasts 2 hours and 15 minutes. Express the total duration in minutes (min).,135,min,135|min,True,False,False,False,2359.85,88,5,0
+34,test,gemini,gemini-3.6-flash,A task takes 5400 seconds. Express the duration in minutes (min).,90,min,90|min,True,False,False,False,2247.47,85,4,0
+35,test,gemini,gemini-3.6-flash,Convert 0 degrees Celsius to degrees Fahrenheit (F).,32,F,32|F,True,False,False,False,2450.62,78,4,0
+36,test,gemini,gemini-3.6-flash,Convert 100 degrees Celsius to degrees Fahrenheit (F).,212,F,212|F,True,False,False,False,2380.5,80,5,0
+37,test,gemini,gemini-3.6-flash,Convert 68 degrees Fahrenheit to degrees Celsius (C).,20,C,20|deg C,False,False,False,False,2368.33,79,5,0
+38,test,gemini,gemini-3.6-flash,Convert 14 degrees Fahrenheit to degrees Celsius (C).,-10,C,-10|degC,False,False,False,False,2284.16,79,6,0
+39,test,gemini,gemini-3.6-flash,Convert 25 degrees Celsius to degrees Fahrenheit (F).,77,F,77|°F,False,False,False,False,2441.13,79,5,0
+40,test,gemini,gemini-3.6-flash,Convert 95 degrees Fahrenheit to degrees Celsius (C).,35,C,35|C,True,False,False,False,2353.9,79,4,0
+41,test,gemini,gemini-3.6-flash,Convert -20 degrees Celsius to degrees Fahrenheit (F).,-4,F,-4|F,True,False,False,False,2749.85,79,4,0
+42,test,gemini,gemini-3.6-flash,Convert 50 degrees Fahrenheit to degrees Celsius (C).,10,C,10|C,True,False,False,False,2064.12,79,4,0
+43,test,gemini,gemini-3.6-flash,Convert 36 kilometers per hour to meters per second (m/s).,10,m/s,10|m/s,True,False,False,False,2311.79,83,6,0
+44,test,gemini,gemini-3.6-flash,Convert 108 kilometers per hour to meters per second (m/s).,30,m/s,30|m/s,True,False,False,False,2368.43,84,6,0
+45,test,gemini,gemini-3.6-flash,Convert 20 meters per second to kilometers per hour (km/h).,72,km/h,72|km/h,True,False,False,False,2116.86,83,6,0
+46,test,gemini,gemini-3.6-flash,Convert 15 meters per second to kilometers per hour (km/h).,54,km/h,54|km/h,True,False,False,False,2565.35,83,6,0
+47,test,gemini,gemini-3.6-flash,A cyclist travels 30 kilometers in 2 hours. Express the average speed in kilometers per hour (km/h).,15,km/h,15|km/h,True,False,False,False,2188.36,92,6,0
+48,test,gemini,gemini-3.6-flash,A runner covers 5000 meters in 25 minutes. Express the average speed in meters per second (m/s).,3.3333333333,m/s,3.3333333333333335|m/s,True,False,False,False,2813.05,95,22,0
+49,test,gemini,gemini-3.6-flash,A car covers 150 kilometers in 2 hours. Express its average speed in meters per second (m/s).,20.8333333333,m/s,20.8333|m/s,True,False,False,False,2234.06,93,11,0
+50,test,gemini,gemini-3.6-flash,A train moves at 25 meters per second. Express this speed in kilometers per hour (km/h).,90,km/h,90|km/h,True,False,False,False,2190.12,90,6,0
+51,test,gemini,gemini-3.6-flash,Convert 3 square meters to square centimeters (cm2).,30000,cm2,30000|cm2,True,False,False,False,2579.46,79,8,0
+52,test,gemini,gemini-3.6-flash,Convert 25000 square centimeters to square meters (m2).,2.5,m2,2.5|m2,True,False,False,False,2500.54,83,6,0
+53,test,gemini,gemini-3.6-flash,Convert 0.5 square kilometers to square meters (m2).,500000,m2,500000|m2,True,False,False,False,2533.02,81,9,0
+54,test,gemini,gemini-3.6-flash,A rectangular floor is 5 meters long and 4 meters wide. Express its area in square centimeters (cm2).,200000,cm2,200000|cm2,True,False,False,False,6951.36,91,9,0
+55,test,gemini,gemini-3.6-flash,Convert 750000 square millimeters to square meters (m2).,0.75,m2,0.75|m2,True,False,False,False,6500.59,84,7,0
+56,test,gemini,gemini-3.6-flash,A square has sides of 250 centimeters. Express its area in square meters (m2).,6.25,m2,6.25|m2,True,False,False,False,32768.57,88,7,0
+57,test,gemini,gemini-3.6-flash,A rectangular field measures 0.2 kilometers by 150 meters. Express its area in square meters (m2).,30000,m2,30000|m2,True,False,False,False,6678.46,93,8,0
+58,test,gemini,gemini-3.6-flash,A vehicle travels 180 kilometers in 2 hours and 30 minutes. Express its average speed in kilometers per hour (km/h).,72,km/h,72|km/h,True,False,False,False,6950.77,98,6,0
+59,test,gemini,gemini-3.6-flash,A machine processes 2400 milliliters of liquid every 8 minutes. Express its processing rate in milliliters per second (mL/s).,5,mL/s,5|mL/s,True,False,False,False,6782.42,96,5,0
+60,test,gemini,gemini-3.6-flash,A tank initially contains 8.5 liters. Then 2250 milliliters are removed. Express the remaining volume in milliliters (mL).,6250,mL,6250|mL,True,False,False,False,6938.42,96,6,0

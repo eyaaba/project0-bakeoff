@@ -1,0 +1,204 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scale=0.9]{tgheros}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[scaled=0.95]{inconsolata}
+\usepackage{textcomp}
+\usepackage[top=1.3cm, bottom=1.3cm, left=1.7cm, right=1.7cm]{geometry}
+\usepackage{microtype}
+\usepackage[table]{xcolor}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- Colours ----------
+\definecolor{accent}{HTML}{1F4E79}   % headings and table header text
+\definecolor{zebra}{HTML}{F4F4F4}    % every second table row, example box
+\definecolor{rule}{HTML}{BDBDBD}     % thin lines
+\definecolor{good}{HTML}{1B7A3D}
+\definecolor{goodbg}{HTML}{E3F4E8}
+\definecolor{warn}{HTML}{9A6200}
+\definecolor{warnbg}{HTML}{FFF2D6}
+\definecolor{bad}{HTML}{B3261E}
+\definecolor{badbg}{HTML}{FBE4E2}
+
+% ---------- Spacing ----------
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{5pt}
+\arrayrulecolor{rule}
+
+% ---------- Section titles: number, title, thin rule ----------
+\titleformat{\section}
+  {\normalfont\large\bfseries\color{accent}}
+  {\thesection.}{0.5em}{}
+  [\vspace{0pt}{\color{rule}\titlerule[0.8pt]}]
+\titlespacing*{\section}{0pt}{9pt plus 2pt minus 2pt}{4pt}
+
+% ---------- Helpers ----------
+% Inline code and answers, e.g. \ans{75000}{mg} -> 75000|mg
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ans}[2]{\code{#1\textbar #2}}
+% Table header: bold dark-blue text on a white row, between two thin lines
+\newcommand{\hd}[1]{\textcolor{accent}{\textbf{#1}}}
+\newcommand{\hdrow}{\hline\rowcolor{white}}
+% Row label in a key/value table
+\newcommand{\key}[1]{\textbf{\textcolor{accent}{#1}}}
+% Coloured score cells
+\newcommand{\cgood}[1]{\cellcolor{goodbg}\textcolor{good}{\textbf{#1}}}
+\newcommand{\cwarn}[1]{\cellcolor{warnbg}\textcolor{warn}{\textbf{#1}}}
+\newcommand{\cbad}[1]{\cellcolor{badbg}\textcolor{bad}{\textbf{#1}}}
+% Centred column that shares the free width
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+% A table: small text, blue header row, striped rows
+\newenvironment{nicetable}[1]
+  {\par\vspace{2pt}\small\rowcolors{2}{zebra}{white}\tabularx{\textwidth}{#1}}
+  {\hline\endtabularx\par\vspace{2pt}}
+% Small note under a table
+\newenvironment{tablenote}{\par\footnotesize\color{black!70}}{\par\vspace{2pt}}
+% Boxes
+\tcbset{boxrule=0pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+        boxsep=0pt, before skip=5pt, after skip=5pt}
+
+\pagestyle{empty}
+
+\begin{document}
+\thispagestyle{empty}
+
+% ---------- Title banner ----------
+{\LARGE\bfseries\color{accent} Project 0 --- Bake-Off: Unit-Conversion Word Problems\par}
+\vspace{4pt}
+{\normalsize CS496 AI Engineering $\cdot$ Mediterranean Institute of Technology $\cdot$ Fall 2026\par}
+\vspace{2pt}
+{\small\color{black!65} Yosr Maalej $\cdot$ Eya Ben Ammar $\cdot$ Mohamed Ben Hadjsalah $\cdot$ Khalil Ben Ammar\par}
+\vspace{2pt}
+
+% --------------------------------------------------
+\section{The task}
+
+Each model receives a unit-conversion word problem and must answer in the exact format \ans{VALUE}{UNIT}. The task has one correct answer, is scored by code, needs one model call per item, and uses short inputs (about 80--100 tokens).
+
+\begin{tcolorbox}[colback=zebra]
+\key{Example item} (test set, ID 15) \quad Question: ``Convert 0.075 kilograms to milligrams (mg).'' \hfill \key{Expected answer:} \ans{75000}{mg}
+\end{tcolorbox}
+
+An answer is \textbf{correct} when it parses as \ans{VALUE}{UNIT}, the value is within $\pm 0.01$ of the label, and the unit matches exactly. A parse error, refusal or timeout counts as wrong and is reported in its own column.
+
+% --------------------------------------------------
+\section{The data}
+
+We wrote the items by hand: length, mass, volume, time, temperature, speed, area, and multi-step problems (for example ``180\,km in 2\,h 30\,min, speed in km/h''). Every question names the required unit symbol, so the label is unambiguous.
+
+\begin{nicetable}{@{}l L@{}}
+\hdrow \hd{What} & \hd{How} \\
+\key{Items} & 60, written by the team \\
+\key{Labels} & Computed from standard conversion factors (1\,km = 1000\,m, \textdegree F = \textdegree C $\times$ 9/5 + 32, km/h $\div$ 3.6 = m/s, \ldots) \\
+\key{Label check} & Two team members checked every label independently (quantity, target unit, formula, arithmetic, unit symbol); disagreements were resolved before the test run \\
+\key{Dev set} & IDs 1--10, used while building the prompt and parser \\
+\key{Test set} & IDs 11--60 (50 items), never used for tuning. All results below are on the test set \\
+\end{nicetable}
+
+% --------------------------------------------------
+\section{Setup}
+
+\begin{nicetable}{@{}l l L l@{}}
+\hdrow \hd{Role} & \hd{Model} & \hd{Access} & \hd{Run date} \\
+Top API model & \code{openai/gpt-oss-120b} & Groq API & 2026-09-22 \\
+Cheap API model & \code{gemini-3.6-flash} & Gemini API & from 2026-09-30 \\
+Self-hosted, open weights & \code{llama3:latest} (Llama 3 8B, Q4\_0) & Ollama 0.4.0, on our laptop & 2026-09-22 \\
+\end{nicetable}
+
+\textbf{Why GPT-OSS as the top model:} our team only had free API access, and GPT-OSS 120B was the strongest model available to us for free. We note that it is itself an open-weights model served by Groq, not a provider's flagship.
+
+\begin{nicetable}{@{}l L@{}}
+\hdrow \hd{Setting} & \hd{Value --- the same for all three models} \\
+\key{System prompt} & ``You solve unit-conversion problems. Return only the final answer in exactly this format: VALUE\textbar UNIT. Rules: VALUE must be a number. UNIT must be the requested unit. Do not include explanations. Do not include any other text.'' \\
+\key{User prompt} & ``Problem: \{question\} Answer:'' \\
+\key{Generation} & Temperature 0 $\cdot$ output-token limit 256 $\cdot$ timeout 60\,s $\cdot$ GPT-OSS: low reasoning effort $\cdot$ Gemini: minimal thinking \\
+\key{Items} & The same 50 items, in the same order, called one after the other \\
+\key{Scoring} & The same parser and scorer \\
+\key{Local hardware} & 11th Gen Intel Core i7 laptop, CPU only (no GPU), Windows, about 1000\,TND. Model kept loaded between calls; the first timed call (3.6\,s) was in line with the others, so no cold start was measured \\
+\end{nicetable}
+
+\begin{tablenote}
+Llama was run when the limit was 32 tokens; its longest answer was 7 tokens, so the limit never bound and the result is the same.
+\end{tablenote}
+
+% --------------------------------------------------
+\section{Results}
+
+Test set, $n = 50$. Latency is from sending the request to receiving the full answer.
+
+{\setlength{\tabcolsep}{3pt}
+\begin{nicetable}{@{}l C C C C C C C C@{}}
+\hdrow \hd{Model} & \hd{Correct} & \hd{Parse err.} & \hd{Timeouts} & \hd{Refusals} & \hd{p50 (ms)} & \hd{p95 (ms)} & \hd{Tokens/s} & \hd{Cost / 1k} \\
+gpt-oss-120b & \cgood{50/50} & 0 & 0 & 0 & 1395 & 3481 & --- & \$0.056 \\
+gemini-3.6-flash & \cwarn{47/50\,\dag} & 0 & 0 & 0 & 2407 & 6951 & --- & \$0.086 \\
+llama3 8B (local) & \cbad{16/50} & 1 & 0 & 0 & 4506 & 7445 & 5.3 & \$0.65\,* \\
+\end{nicetable}}
+
+\begin{tablenote}
+* At today's traffic (1,000 requests/day), including our time; \$0.024 if the laptop were busy full time.
+
+\dag\ Gemini's free tier allows 20 requests per day per project, so its run was split into two sessions on different days (items 11--30, then items 31--60), with three free-tier keys. Requests refused by the quota were sent again later and are not counted as answers. Its latency was therefore measured on two different days.
+\end{tablenote}
+
+% Page 2 starts here, so the heading stays with its table.
+\clearpage
+\textbf{Three wrong answers per model} (from \code{python src/score.py}):
+
+\begin{nicetable}{@{}l c L l l@{}}
+\hdrow \hd{Model} & \hd{Item} & \hd{Question} & \hd{Expected} & \hd{Got} \\
+gpt-oss-120b & --- & No wrong answers on the test set & --- & --- \\
+gemini-3.6-flash & 37 & 68\,\textdegree F $\rightarrow$ \textdegree C & \ans{20}{C} & \textcolor{bad}{\ans{20}{deg C}} \\
+gemini-3.6-flash & 38 & 14\,\textdegree F $\rightarrow$ \textdegree C & \ans{-10}{C} & \textcolor{bad}{\ans{-10}{degC}} \\
+gemini-3.6-flash & 39 & 25\,\textdegree C $\rightarrow$ \textdegree F & \ans{77}{F} & \textcolor{bad}{\ans{77}{\textdegree F}} \\
+llama3 8B & 15 & 0.075\,kg $\rightarrow$ mg & \ans{75000}{mg} & \textcolor{bad}{\ans{7.5}{mg}} \\
+llama3 8B & 16 & 12500\,g $\rightarrow$ kg & \ans{12.5}{kg} & \textcolor{bad}{\ans{125}{kg}} \\
+llama3 8B & 20 & 2.75\,kg $-$ 750\,g, in kg & \ans{2}{kg} & \textcolor{bad}{\ans{1.875}{kg}} \\
+\end{nicetable}
+
+Gemini's three errors are its only ones: the value is right each time, but the unit is not the requested symbol, so by our exact-unit rule they are wrong. Most Llama errors are wrong powers of ten or wrong multi-step arithmetic; its format was almost always right (1 parse error).
+
+% --------------------------------------------------
+\section{Our choice}
+
+\begin{tcolorbox}[colback=goodbg]
+We would choose \textbf{\textcolor{good}{GPT-OSS 120B on Groq}}. It answered all 50 items correctly with no format errors, its p95 latency of about 3.5\,s is acceptable for this task, and it costs about \textbf{\$0.06} per 1,000 requests. The local Llama 3 8B runs on hardware we already own, but it got only \textbf{16/50} right, which makes it unusable for a task where a wrong number is a wrong answer. Gemini Flash got \textbf{47/50}: it made no arithmetic error, but on three temperature items it did not write the unit as asked. It was also slower (p50 2.4\,s against 1.4\,s, p95 7.0\,s against 3.5\,s) and about 53\% more expensive per request (\$0.086 against \$0.056 per 1k), and its free-tier quota of 20 requests per day made it unusable at any real volume without paying.
+\end{tcolorbox}
+
+\begin{nicetable}{@{}c L@{}}
+\hdrow \hd{\#} & \hd{We would change our choice if \ldots} \\
+\key{1} & our traffic went above the break-even volume \emph{and} a local model reached acceptable accuracy (a stronger open model such as Qwen, or a GPU) \\
+\key{2} & the data could not leave our machines, for privacy or legal reasons \\
+\key{3} & Groq raised prices or its latency got worse \\
+\key{4} & a prompt change fixed Gemini Flash's unit-format errors (not tested) and its latency or price dropped below GPT-OSS's \\
+\end{nicetable}
+
+% --------------------------------------------------
+\section{Cost at 100$\times$ traffic and break-even}
+
+\begin{nicetable}{@{}l L@{}}
+\hdrow \hd{Input} & \hd{How it is computed} \\
+\key{API cost} & Real token counts from the \code{usage} field $\times$ paid list price (the runs used free tiers) \\
+\key{List prices} & Per million tokens, input / output, from the providers' pricing pages: GPT-OSS 120B on Groq \$0.15 / \$0.60; Gemini 3.6 Flash \$0.75 / \$3.75 (announced to double on 2027-01-01) \\
+\key{Local cost} & Laptop amortized over 36 months + electricity (45\,W assumed) + 2\,h/month of our time at 10\,TND/h, at 1\,TND = 0.34\,USD \\
+\key{Traffic} & Today: 1,000 requests/day. 100$\times$: 100,000 requests/day. Full numbers: \code{results/cost.csv} \\
+\end{nicetable}
+
+\begin{nicetable}{@{}l c c c L@{}}
+\hdrow \hd{Model} & \hd{Cost / 1k req.} & \hd{Monthly, today} & \hd{Monthly, 100$\times$} & \hd{Break-even vs local} \\
+gpt-oss-120b & \cgood{\$0.056} & \cgood{\$1.69} & \$169 & $\sim$347,000 req/month ($\sim$11,600/day) \\
+gemini-3.6-flash & \$0.086 & \$2.58 & \$258 & $\sim$227,000 req/month ($\sim$7,600/day) \\
+llama3 8B (local) & \$0.65 & \$19.55 & \cgood{\$83} & --- \ (1 laptop today, 6 at 100$\times$) \\
+\end{nicetable}
+
+\textbf{Reading:} one laptop serves about 740 requests/hour (sequential, measured). At today's traffic the API is about ten times cheaper, because the laptop's fixed monthly cost is spread over few requests. Past the break-even volume (about 12$\times$ today's traffic for GPT-OSS), self-hosting is cheaper \emph{on cost alone}: at 100$\times$ traffic, 6 laptops cost about \$83/month against \$169 for GPT-OSS. But Llama gets 16/50 right against 50/50, so the cheaper option is not the better one here.
+
+\end{document}

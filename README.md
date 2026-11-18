@@ -91,6 +91,14 @@ The Gemini free tier has a small daily quota. The Gemini run saves progress to `
 
 Add `--dev` to run on the 10 dev items instead of the test set.
 
+## Tests
+
+The parser and scorer have unit tests (standard library only):
+
+```bash
+python -m unittest discover tests
+```
+
 ## Results
 
 Test set, n = 50. Hardware for the local model: [results/hardware.md](results/hardware.md).
@@ -98,12 +106,14 @@ Test set, n = 50. Hardware for the local model: [results/hardware.md](results/ha
 | Model | Correct | Parse errors | Timeouts | Refusals | p50 latency | p95 latency | Cost / 1k requests |
 |---|---|---|---|---|---|---|---|
 | `openai/gpt-oss-120b` | 50/50 | 0 | 0 | 0 | 1395 ms | 3481 ms | $0.056 |
-| `gemini-3.6-flash` | 20/20 answered (items 31-60 not run: free-tier daily quota) | 0 | 0 | 0 | 2137 ms | 4096 ms | $0.083 |
+| `gemini-3.6-flash` | 47/50 | 0 | 0 | 0 | 2407 ms | 6951 ms | $0.086 |
 | `llama3:latest` | 16/50 | 1 | 0 | 0 | 4506 ms | 7445 ms | $0.65 (at 1,000 req/day) |
 
 Local generation speed: 5.3 tokens/s on CPU. Break-even with GPT-OSS: about 347,000 requests/month; at 100x traffic, self-hosting would need 6 laptops.
 
-This table is copied from `results/summary.csv` and `results/cost.csv`. Run dates for each model are in `results/hardware.md`.
+Gemini's three wrong answers are temperature items where the value is right but the unit is not the requested symbol (`20|deg C`, `-10|degC`, `77|°F`). Because of the free-tier quota (20 requests per day per project), the Gemini run was split into two sessions on different days (items 11-30, then items 31-60).
+
+This table is copied from `results/summary.csv` and `results/cost.csv`. API costs use the paid list prices per million tokens (input / output): GPT-OSS 120B on Groq $0.15 / $0.60, Gemini 3.6 Flash $0.75 / $3.75. Run dates for each model are in `results/hardware.md`.
 
 ## Repository layout
 
@@ -114,8 +124,9 @@ src/prompt.py           the prompt
 src/run.py              calls the models
 src/score.py            parser, scorer, summary
 src/cost.py             cost model
+tests/test_score.py     unit tests for the parser and scorer
 results/                per_item.csv, summary.csv, cost.csv, hardware.md
-report.pdf              2-page report
+report.pdf              2-page report (built from report.tex; report.md is the same text in Markdown)
 postmortem.md           what went wrong and what we learned
 ```
 
